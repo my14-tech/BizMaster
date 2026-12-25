@@ -84,10 +84,7 @@ Health check: `http://localhost:5000/health`
 ## Screenshots
 
 ### Dashboard
-![Business Dashboard](screenshots/dashboard.png)
-
-### Authentication
-![Login Page](screenshots/login.png)
+![Business Dashboard](screenshots/desktop.png)
 
 ### Product Management
 ![Product Catalogue](screenshots/products.png)
@@ -102,7 +99,7 @@ Health check: `http://localhost:5000/health`
 ![Income and Expense Transactions](screenshots/transactions.png)
 
 ### Invoice Management
-![Invoice Management](screenshots/invoices.png)
+![Invoice Management](screenshots/invoice.png)
 
 ### Reports and Analytics
 ![Business Reports](screenshots/reports.png)
