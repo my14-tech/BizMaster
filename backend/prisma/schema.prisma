@@ -1,0 +1,468 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum MemberStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum NotificationType {
+  FINANCIAL
+  INVENTORY
+  BUSINESS
+  SYSTEM
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  REMOTE
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String           @id @default(cuid())
+  name          String
+  email         String           @unique
+  passwordHash  String
+  phone         String?
+  avatarUrl     String?
+  isActive      Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  memberships   BusinessMember[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+}
+
+model Business {
+  id               String            @id @default(cuid())
+  name             String
+  category         String
+  ownerName        String
+  phone            String
+  email            String
+  address          String
+  gstin            String?           @unique
+  logoUrl          String?
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  members          BusinessMember[]
+  settings         BusinessSettings?
+  auditLogs        AuditLog[]
+  products         Product[]
+  customers        Customer[]
+  transactions     Transaction[]
+  suppliers        Supplier[]
+  invoices         Invoice[]
+  employees        Employee[]
+  invoiceItems     InvoiceItem[]
+  invoicePayments  InvoicePayment[]
+  purchases        Purchase[]
+  purchaseItems    PurchaseItem[]
+  purchasePayments PurchasePayment[]
+
+  @@index([email])
+}
+
+model Product {
+  id                String         @id @default(cuid())
+  businessId        String
+  name              String
+  sku               String
+  category          String
+  description       String?
+  purchasePrice     Decimal        @db.Decimal(12, 2)
+  sellingPrice      Decimal        @db.Decimal(12, 2)
+  quantity          Int            @default(0)
+  unit              String         @default("pcs")
+  lowStockThreshold Int            @default(5)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  business          Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoiceItems      InvoiceItem[]
+  purchaseItems     PurchaseItem[]
+
+  @@unique([businessId, sku])
+  @@index([businessId, category])
+  @@index([businessId, name])
+}
+
+model Customer {
+  id           String        @id @default(cuid())
+  businessId   String
+  name         String
+  phone        String?
+  email        String?
+  address      String?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transactions Transaction[] @relation("CustomerTransactions")
+  invoices     Invoice[]     @relation("CustomerInvoices")
+
+  @@unique([businessId, id])
+  @@index([businessId, name])
+  @@index([businessId, phone])
+  @@index([businessId, email])
+}
+
+model Transaction {
+  id              String          @id @default(cuid())
+  businessId      String
+  customerId      String?
+  supplierId      String?
+  type            TransactionType
+  amount          Decimal         @db.Decimal(12, 2)
+  category        String
+  description     String?
+  transactionDate DateTime
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer        Customer?       @relation("CustomerTransactions", fields: [businessId, customerId], references: [businessId, id], onDelete: NoAction)
+  supplier        Supplier?       @relation("SupplierTransactions", fields: [businessId, supplierId], references: [businessId, id], onDelete: NoAction)
+
+  @@index([businessId, type, transactionDate])
+  @@index([businessId, category])
+  @@index([businessId, customerId])
+  @@index([businessId, supplierId])
+}
+
+model Supplier {
+  id           String        @id @default(cuid())
+  businessId   String
+  name         String
+  phone        String?
+  email        String?
+  address      String?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transactions Transaction[] @relation("SupplierTransactions")
+  purchases    Purchase[]
+
+  @@unique([businessId, id])
+  @@index([businessId, name])
+  @@index([businessId, phone])
+  @@index([businessId, email])
+}
+
+model Invoice {
+  id            String           @id @default(cuid())
+  businessId    String
+  customerId    String?
+  invoiceNumber String
+  customerName  String
+  customerPhone String?
+  status        InvoiceStatus    @default(UNPAID)
+  subtotal      Decimal          @db.Decimal(12, 2)
+  discount      Decimal          @default(0) @db.Decimal(12, 2)
+  totalAmount   Decimal          @db.Decimal(12, 2)
+  amountPaid    Decimal          @default(0) @db.Decimal(12, 2)
+  issueDate     DateTime         @db.Date
+  dueDate       DateTime?        @db.Date
+  notes         String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  business      Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer      Customer?        @relation("CustomerInvoices", fields: [businessId, customerId], references: [businessId, id], onDelete: NoAction)
+  items         InvoiceItem[]
+  payments      InvoicePayment[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, invoiceNumber])
+  @@index([businessId, issueDate])
+  @@index([businessId, status])
+  @@index([businessId, customerId])
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  businessId  String
+  invoiceId   String
+  productId   String?
+  productName String
+  sku         String
+  quantity    Int
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  lineTotal   Decimal  @db.Decimal(12, 2)
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoice     Invoice  @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, id])
+  @@index([businessId, invoiceId])
+  @@index([businessId, productId])
+}
+
+model InvoicePayment {
+  id          String   @id @default(cuid())
+  businessId  String
+  invoiceId   String
+  amount      Decimal  @db.Decimal(12, 2)
+  method      String
+  paymentDate DateTime @db.Date
+  note        String?
+  createdAt   DateTime @default(now())
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoice     Invoice  @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Cascade)
+
+  @@index([businessId, invoiceId, paymentDate])
+}
+
+model Purchase {
+  id             String            @id @default(cuid())
+  businessId     String
+  supplierId     String
+  purchaseNumber String
+  supplierName   String
+  status         InvoiceStatus     @default(UNPAID)
+  subtotal       Decimal           @db.Decimal(12, 2)
+  totalAmount    Decimal           @db.Decimal(12, 2)
+  amountPaid     Decimal           @default(0) @db.Decimal(12, 2)
+  purchaseDate   DateTime          @db.Date
+  dueDate        DateTime?         @db.Date
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier       Supplier          @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  items          PurchaseItem[]
+  payments       PurchasePayment[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, purchaseNumber])
+  @@index([businessId, purchaseDate])
+  @@index([businessId, dueDate])
+  @@index([businessId, status])
+  @@index([businessId, supplierId, purchaseDate])
+}
+
+model PurchaseItem {
+  id          String   @id @default(cuid())
+  businessId  String
+  purchaseId  String
+  productId   String?
+  productName String
+  sku         String
+  quantity    Int
+  unitCost    Decimal  @db.Decimal(12, 2)
+  lineTotal   Decimal  @db.Decimal(12, 2)
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  purchase    Purchase @relation(fields: [businessId, purchaseId], references: [businessId, id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, id])
+  @@index([businessId, purchaseId])
+  @@index([businessId, productId])
+}
+
+model PurchasePayment {
+  id          String   @id @default(cuid())
+  businessId  String
+  purchaseId  String
+  amount      Decimal  @db.Decimal(12, 2)
+  method      String
+  paymentDate DateTime @db.Date
+  note        String?
+  createdAt   DateTime @default(now())
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  purchase    Purchase @relation(fields: [businessId, purchaseId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, id])
+  @@index([businessId, purchaseId, paymentDate])
+}
+
+model Employee {
+  id          String          @id @default(cuid())
+  businessId  String
+  name        String
+  phone       String?
+  email       String?
+  address     String?
+  position    String
+  salary      Decimal         @db.Decimal(12, 2)
+  joiningDate DateTime        @db.Date
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  business    Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  attendance  Attendance[]
+  leaves      Leave[]
+  salaries    SalaryPayment[]
+
+  @@unique([businessId, id])
+  @@index([businessId, name])
+  @@index([businessId, isActive])
+}
+
+model Attendance {
+  id            String           @id @default(cuid())
+  businessId    String
+  employeeId    String
+  date          DateTime         @db.Date
+  status        AttendanceStatus
+  checkIn       DateTime?
+  checkOut      DateTime?
+  overtimeHours Decimal          @default(0) @db.Decimal(6, 2)
+  overtimePay   Decimal          @default(0) @db.Decimal(12, 2)
+  notes         String?
+  createdAt     DateTime         @default(now())
+  employee      Employee         @relation(fields: [businessId, employeeId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, employeeId, date])
+  @@index([businessId, date])
+}
+
+model Leave {
+  id         String      @id @default(cuid())
+  businessId String
+  employeeId String
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  status     LeaveStatus @default(PENDING)
+  reason     String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  employee   Employee    @relation(fields: [businessId, employeeId], references: [businessId, id], onDelete: Cascade)
+
+  @@index([businessId, employeeId, startDate])
+  @@index([businessId, status])
+}
+
+model SalaryPayment {
+  id          String   @id @default(cuid())
+  businessId  String
+  employeeId  String
+  periodMonth Int
+  periodYear  Int
+  amount      Decimal  @db.Decimal(12, 2)
+  overtimePay Decimal  @default(0) @db.Decimal(12, 2)
+  paidAt      DateTime @db.Date
+  note        String?
+  createdAt   DateTime @default(now())
+  employee    Employee @relation(fields: [businessId, employeeId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, employeeId, periodYear, periodMonth])
+  @@index([businessId, paidAt])
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  members     BusinessMember[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model BusinessMember {
+  id         String       @id @default(cuid())
+  businessId String
+  userId     String
+  roleId     String
+  status     MemberStatus @default(ACTIVE)
+  joinedAt   DateTime     @default(now())
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role         @relation(fields: [roleId], references: [id])
+
+  @@unique([businessId, userId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model BusinessSettings {
+  id                 String   @id @default(cuid())
+  businessId         String   @unique
+  currency           String   @default("INR")
+  timezone           String   @default("Asia/Kolkata")
+  fiscalYearStart    Int      @default(4)
+  allowNegativeStock Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  business           Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  oldValues  Json?
+  newValues  Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  readAt    DateTime?
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
