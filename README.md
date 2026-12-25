@@ -81,6 +81,32 @@ Health check: `http://localhost:5000/health`
 - Database-derived dashboard, sales, expense, profit and inventory reports
 - CSV report export and invoice printing
 
+## Screenshots
+
+### Dashboard
+![Business Dashboard](screenshots/dashboard.png)
+
+### Authentication
+![Login Page](screenshots/login.png)
+
+### Product Management
+![Product Catalogue](screenshots/products.png)
+
+### Inventory Management
+![Inventory Management](screenshots/inventory.png)
+
+### Customer Management
+![Customer Directory](screenshots/customers.png)
+
+### Transactions
+![Income and Expense Transactions](screenshots/transactions.png)
+
+### Invoice Management
+![Invoice Management](screenshots/invoices.png)
+
+### Reports and Analytics
+![Business Reports](screenshots/reports.png)
+
 ### Customer API
 
 All customer routes require a valid access token and active membership in the business:
